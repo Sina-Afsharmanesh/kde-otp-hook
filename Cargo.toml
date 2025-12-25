@@ -1,0 +1,22 @@
+[package]
+name = "kde-otp-hook"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+dbus = "0.9"
+wl-clipboard-rs = "0.9.3"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+debug = 0
+
+[profile.dev]
+opt-level = 0
+debug = 1
+incremental = true
+codegen-units = 256

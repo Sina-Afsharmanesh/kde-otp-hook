@@ -1,0 +1,16 @@
+[Unit]
+Description=KDE Connect OTP hook (%i)
+After=graphical-session.target
+Wants=graphical-session.target
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/sh -c 'if command -v kdeconnectd >/dev/null 2>&1; then pgrep -x kdeconnectd >/dev/null 2>&1 || kdeconnectd >/dev/null 2>&1 & fi'
+ExecStartPre=/usr/bin/sh -c 'if command -v kdeconnect-sms >/dev/null 2>&1; then pgrep -x kdeconnect-sms >/dev/null 2>&1 || kdeconnect-sms >/dev/null 2>&1 & fi'
+EnvironmentFile=%h/.config/kde-otp-hook/%i.env
+ExecStart=/usr/bin/kde-otp-hook ${DEVICE_ID}
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

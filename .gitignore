@@ -1,0 +1,5 @@
+/target
+/pkg
+/.makepkg
+*.pkg.tar.*
+*.pkg.tar.*.sig
