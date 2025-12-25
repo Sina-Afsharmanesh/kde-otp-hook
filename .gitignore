@@ -3,3 +3,5 @@
 /.makepkg
 *.pkg.tar.*
 *.pkg.tar.*.sig
+/src/target
+/src/kde*

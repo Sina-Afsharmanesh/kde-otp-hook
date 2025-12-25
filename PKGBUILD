@@ -1,5 +1,5 @@
 pkgname=kde-otp-hook
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc="KDE Connect SMS OTP hook"
 arch=('x86_64')

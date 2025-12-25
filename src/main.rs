@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use dbus::arg::{ArgType, PropMap, RefArg, Variant};
 use dbus::blocking::Connection;
@@ -12,6 +12,7 @@ struct Event {
     text: String,
     who: String,
     box_num: i64,
+    timestamp_ms: i64,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -36,7 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     conn.add_match(rule, |(msg,): (Variant<Box<dyn RefArg>>,), bus, _| {
         if let Some(evt) = extract_event(&msg) {
-            if evt.box_num == 1 {
+            if evt.box_num == 1 && is_recent(evt.timestamp_ms, 90_000) {
                 if let Some(otp) = find_otp(&evt.text) {
                     if let Err(err) = copy_to_clipboard(otp) {
                         eprintln!("clipboard copy failed: {}", err);
@@ -79,6 +80,8 @@ fn parse_struct<'a>(iter: Box<dyn Iterator<Item = &'a dyn RefArg> + 'a>) -> Opti
     let mut found_participants = false;
     let mut expect_box = false;
     let mut box_num: Option<i64> = None;
+    let mut timestamp_ms: Option<i64> = None;
+    let mut saw_first_int64 = false;
 
     for item in iter {
         if text.is_none() {
@@ -97,13 +100,18 @@ fn parse_struct<'a>(iter: Box<dyn Iterator<Item = &'a dyn RefArg> + 'a>) -> Opti
             expect_box = false;
         }
 
-        if item.arg_type() == ArgType::Int64 {
+        if item.arg_type() == ArgType::Int64 && !saw_first_int64 {
+            saw_first_int64 = true;
+            if let Some(v) = as_i64(item) {
+                timestamp_ms = normalize_timestamp_ms(v);
+            }
             expect_box = true;
         }
     }
 
     let text = text?;
     let box_num = box_num?;
+    let timestamp_ms = timestamp_ms?;
     let who = if !who_names.is_empty() {
         who_names
     } else if !who_nums.is_empty() {
@@ -112,7 +120,12 @@ fn parse_struct<'a>(iter: Box<dyn Iterator<Item = &'a dyn RefArg> + 'a>) -> Opti
         String::from("unknown")
     };
 
-    Some(Event { text, who, box_num })
+    Some(Event {
+        text,
+        who,
+        box_num,
+        timestamp_ms,
+    })
 }
 
 fn collect_participants(arg: &dyn RefArg, who_names: &mut String, who_nums: &mut String) {
@@ -170,6 +183,33 @@ fn is_numberish(s: &str) -> bool {
 fn as_i64(arg: &dyn RefArg) -> Option<i64> {
     arg.as_i64()
         .or_else(|| arg.as_u64().and_then(|v| i64::try_from(v).ok()))
+}
+
+fn normalize_timestamp_ms(v: i64) -> Option<i64> {
+    if v >= 1_000_000_000_000 && v <= 9_999_999_999_999 {
+        Some(v)
+    } else if v >= 1_000_000_000 && v <= 9_999_999_999 {
+        Some(v.saturating_mul(1000))
+    } else if v >= 1_000_000_000_000_000 && v <= 9_999_999_999_999_999 {
+        Some(v / 1000)
+    } else {
+        None
+    }
+}
+
+fn is_recent(ts_ms: i64, max_age_ms: i64) -> bool {
+    let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH) else {
+        return false;
+    };
+    let now_ms_u = now.as_millis();
+    if now_ms_u > i64::MAX as u128 {
+        return false;
+    }
+    let now_ms = now_ms_u as i64;
+    if now_ms < ts_ms {
+        return false;
+    }
+    now_ms - ts_ms <= max_age_ms
 }
 
 fn find_otp(s: &str) -> Option<&str> {
